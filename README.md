@@ -9,6 +9,9 @@ A zero-dependency Node.js web app that turns MCQs copied or uploaded from ChatGP
 - **Scorecard & Analytics**: Configurable `+4 / -1` marking scheme, accuracy percentage, subject-wise breakdown, and filterable question-by-question solution review.
 - **Local Quiz Library**: Save and reload quizzes via the Node.js API (`data/quizzes.json`).
 
+## Live Demo (GitHub Pages)
+https://pranshuguptami10-stack.github.io/Quizmode/
+
 ## Run Locally
 ```bash
 npm run dev
