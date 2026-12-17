@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quizmode — Mock Test Generator</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- ==================== VIEW 1: SETUP / UPLOAD ==================== -->
+  <div id="setup-view" class="view active">
+    <header class="studio-header">
+      <div class="brand">
+        <div class="brand-badge">CBT</div>
+        <div>
+          <h1>Quizmode CBT</h1>
+          <p>Turn ChatGPT MCQs into a timed mock test</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="copy-prompt-btn" class="btn btn-outline" type="button" title="Copy an optimal ChatGPT prompt">
+          Copy ChatGPT Prompt
+        </button>
+        <button id="load-sample-btn" class="btn btn-secondary" type="button">
+          Load Sample Mock Test
+        </button>
+      </div>
+    </header>
+
+    <main class="studio-grid">
+      <!-- Left: Paste or Upload Questions -->
+      <section class="card upload-card">
+        <div class="card-header">
+          <h2>1. Upload or Paste ChatGPT Questions</h2>
+          <span class="hint-pill">Supports .txt, .md, .json or plain paste</span>
+        </div>
+
+        <label id="drop-zone" class="drop-zone" for="file-input">
+          <input id="file-input" type="file" accept=".txt,.md,.json,.csv" hidden />
+          <div class="drop-zone-content">
+            <strong>Click to upload a file</strong> or drag &amp; drop here
+            <span>Works with ChatGPT copy-paste, Markdown, Answer Keys, or JSON</span>
+          </div>
+        </label>
+
+        <div class="textarea-toolbar">
+          <label for="raw-input">Raw Questions Input</label>
+          <button id="clear-input-btn" class="link-btn" type="button">Clear</button>
+        </div>
+        <textarea
+          id="raw-input"
+          spellcheck="false"
+          placeholder="Paste MCQs from ChatGPT here... Example:
+
+1. What is the SI unit of work?
+(A) Newton
+(B) Joule
+(C) Watt
+(D) Pascal
+Answer: B
+Explanation: Work = Force × Distance (N·m = Joule)."
+        ></textarea>
+
+        <div class="upload-actions">
+          <button id="parse-btn" class="btn btn-primary" type="button">
+            Parse &amp; Preview Questions
+          </button>
+          <span id="parse-status" class="parse-status"></span>
+        </div>
+
+        <div id="saved-quizzes-section" class="saved-quizzes">
+          <div class="saved-header">
+            <h3>Saved Quizzes</h3>
+            <span id="saved-count" class="muted">0 saved</span>
+          </div>
+          <div id="saved-quizzes-list" class="saved-list"></div>
+        </div>
+      </section>
+
+      <!-- Right: Exam Configuration & Preview -->
+      <section class="card config-card">
+        <div class="card-header">
+          <h2>2. Exam Timer &amp; Rules</h2>
+          <span id="preview-count-badge" class="count-badge">0 Questions</span>
+        </div>
+
+        <div class="config-form">
+          <div class="form-row">
+            <div class="field">
+              <label for="quiz-title">Exam Title</label>
+              <input id="quiz-title" type="text" value="Mock Test" placeholder="e.g., Physics Electrostatics Mock" />
+            </div>
+            <div class="field">
+              <label for="candidate-name">Candidate Name</label>
+              <input id="candidate-name" type="text" value="Candidate" placeholder="Your name" />
+            </div>
+          </div>
+
+          <div class="timer-box">
+            <div class="timer-box-top">
+              <div>
+                <label for="timer-minutes">Quiz Timer (Minutes)</label>
+                <p class="muted small">Auto-submits exam when countdown reaches 00:00:00</p>
+              </div>
+              <div id="timer-preview" class="timer-preview">00:30:00</div>
+            </div>
+            <div class="timer-controls">
+              <input id="timer-minutes" type="number" min="1" max="360" value="30" />
+              <div class="preset-pills">
+                <button type="button" class="pill-btn" data-minutes="10">10m</button>
+                <button type="button" class="pill-btn active" data-minutes="30">30m</button>
+                <button type="button" class="pill-btn" data-minutes="60">60m</button>
+                <button type="button" class="pill-btn" data-minutes="180">180m (3h)</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-row three-col">
+            <div class="field">
+              <label for="positive-marks">Correct Marks (+)</label>
+              <input id="positive-marks" type="number" min="0" step="0.5" value="4" />
+            </div>
+            <div class="field">
+              <label for="negative-marks">Wrong Penalty (-)</label>
+              <input id="negative-marks" type="number" min="0" step="0.25" value="1" />
+            </div>
+            <div class="field checkbox-field">
+              <label class="checkbox-label">
+                <input id="shuffle-questions" type="checkbox" />
+                <span>Shuffle Questions</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div id="warnings-box" class="warnings-box hidden"></div>
+
+        <div class="preview-header">
+          <h3>Parsed Questions Preview</h3>
+          <span class="muted small">Verify or set missing correct answers below</span>
+        </div>
+        <div id="preview-list" class="preview-list">
+          <div class="empty-preview">
+            Paste ChatGPT questions on the left or click <strong>Load Sample Mock Test</strong> to get started.
+          </div>
+        </div>
+
+        <div class="launch-bar">
+          <button id="save-quiz-btn" class="btn btn-outline" type="button" disabled>
+            Save Quiz
+          </button>
+          <button id="start-exam-btn" class="btn btn-success btn-lg" type="button" disabled>
+            Start Mock Test &rarr;
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== VIEW 2: JEE CBT EXAM ==================== -->
+  <div id="exam-view" class="view">
+    <header class="jee-topbar">
+      <div class="jee-topbar-left">
+        <span class="jee-badge">MOCK TEST</span>
+        <span id="exam-title-display" class="exam-title">Mock Test</span>
+      </div>
+      <div class="jee-topbar-right">
+        <div class="candidate-pill">
+          <span class="avatar-dot"></span>
+          <span id="exam-candidate-display">Candidate</span>
+        </div>
+        <div id="exam-timer-box" class="jee-timer">
+          <span class="timer-label">Time Left</span>
+          <span id="exam-timer-display" class="timer-digits">00:30:00</span>
+        </div>
+        <button id="open-paper-btn" class="btn btn-sm btn-ghost-light" type="button">Question Paper</button>
+        <button id="exam-submit-top-btn" class="btn btn-sm btn-danger" type="button">Submit</button>
+      </div>
+    </header>
+
+    <div id="subject-bar" class="jee-subject-bar"></div>
+
+    <div class="jee-workspace">
+      <!-- Left: Active Question -->
+      <section class="jee-question-pane">
+        <div class="q-header-strip">
+          <div class="q-num-title">
+            Question No. <span id="q-current-number">1</span>
+            <span id="q-subject-tag" class="subject-tag">General</span>
+          </div>
+          <div class="q-marking-info">
+            <span class="mark-pos" id="q-pos-badge">+4</span>
+            <span class="mark-neg" id="q-neg-badge">-1</span>
+          </div>
+        </div>
+
+        <div class="q-scroll-area">
+          <div id="q-prompt" class="q-prompt"></div>
+          <div id="q-options" class="q-options"></div>
+        </div>
+
+        <footer class="jee-action-footer">
+          <div class="footer-left">
+            <button id="btn-prev" class="btn btn-outline" type="button">&laquo; Previous</button>
+            <button id="btn-clear" class="btn btn-outline" type="button">Clear Response</button>
+            <button id="btn-mark-review" class="btn btn-purple" type="button">
+              Mark for Review &amp; Next
+            </button>
+          </div>
+          <div class="footer-right">
+            <button id="btn-save-next" class="btn btn-success" type="button">
+              Save &amp; Next &raquo;
+            </button>
+          </div>
+        </footer>
+      </section>
+
+      <!-- Right: Question Palette -->
+      <aside class="jee-palette-pane">
+        <div class="palette-legend">
+          <div class="legend-item">
+            <span id="count-answered" class="jee-status-badge status-answered">0</span>
+            <span>Answered</span>
+          </div>
+          <div class="legend-item">
+            <span id="count-not-answered" class="jee-status-badge status-not-answered">0</span>
+            <span>Not Answered</span>
+          </div>
+          <div class="legend-item">
+            <span id="count-not-visited" class="jee-status-badge status-not-visited">0</span>
+            <span>Not Visited</span>
+          </div>
+          <div class="legend-item">
+            <span id="count-marked" class="jee-status-badge status-marked">0</span>
+            <span>Marked for Review</span>
+          </div>
+          <div class="legend-item legend-wide">
+            <span id="count-answered-marked" class="jee-status-badge status-answered-marked">0</span>
+            <span>Answered &amp; Marked for Review (will be evaluated)</span>
+          </div>
+        </div>
+
+        <div class="palette-grid-header">
+          <span>Question Palette</span>
+          <span id="palette-progress" class="muted small">0 / 0 answered</span>
+        </div>
+        <div id="palette-grid" class="palette-grid"></div>
+
+        <div class="palette-footer">
+          <button id="exam-submit-side-btn" class="btn btn-primary btn-block" type="button">
+            Submit Exam
+          </button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ==================== VIEW 3: RESULTS ==================== -->
+  <div id="result-view" class="view">
+    <header class="studio-header">
+      <div class="brand">
+        <div class="brand-badge">CBT</div>
+        <div>
+          <h1 id="result-title">Exam Scorecard</h1>
+          <p id="result-subtitle">Detailed performance breakdown</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="retake-btn" class="btn btn-secondary" type="button">Retake Same Quiz</button>
+        <button id="new-quiz-btn" class="btn btn-primary" type="button">Upload New Questions</button>
+      </div>
+    </header>
+
+    <main class="result-container">
+      <section class="score-hero">
+        <div class="score-main">
+          <span class="score-label">Total Score</span>
+          <div id="res-total-score" class="score-value">0 / 0</div>
+          <div id="res-submit-reason" class="submit-tag">Submitted manually</div>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Accuracy</span>
+            <strong id="res-accuracy">0%</strong>
+          </div>
+          <div class="kpi-card kpi-good">
+            <span class="kpi-label">Correct</span>
+            <strong id="res-correct">0</strong>
+          </div>
+          <div class="kpi-card kpi-bad">
+            <span class="kpi-label">Incorrect</span>
+            <strong id="res-incorrect">0</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Unattempted</span>
+            <strong id="res-unattempted">0</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Time Taken</span>
+            <strong id="res-time-taken">00:00</strong>
+          </div>
+        </div>
+      </section>
+
+      <section id="subject-summary-card" class="card hidden">
+        <h3>Subject-wise Performance</h3>
+        <div class="table-wrap">
+          <table class="summary-table">
+            <thead>
+              <tr>
+                <th>Subject</th>
+                <th>Total</th>
+                <th>Correct</th>
+                <th>Incorrect</th>
+                <th>Unattempted</th>
+                <th>Score</th>
+              </tr>
+            </thead>
+            <tbody id="subject-summary-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card review-section">
+        <div class="review-header">
+          <h3>Question-by-Question Review</h3>
+          <div id="review-filters" class="filter-pills">
+            <button class="pill-btn active" data-filter="all" type="button">All</button>
+            <button class="pill-btn" data-filter="correct" type="button">Correct</button>
+            <button class="pill-btn" data-filter="incorrect" type="button">Incorrect</button>
+            <button class="pill-btn" data-filter="unattempted" type="button">Unattempted</button>
+            <button class="pill-btn" data-filter="marked" type="button">Marked for Review</button>
+          </div>
+        </div>
+        <div id="review-list" class="review-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+  <div id="submit-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Confirm Exam Submission</h3>
+      <p class="muted">Review your question status summary before submitting:</p>
+      <table class="modal-summary-table">
+        <tbody>
+          <tr><td>Total Questions</td><td id="m-total">0</td></tr>
+          <tr><td>Answered</td><td id="m-answered">0</td></tr>
+          <tr><td>Answered &amp; Marked for Review (Evaluated)</td><td id="m-answered-marked">0</td></tr>
+          <tr><td>Marked for Review (Not Answered)</td><td id="m-marked">0</td></tr>
+          <tr><td>Not Answered</td><td id="m-not-answered">0</td></tr>
+          <tr><td>Not Visited</td><td id="m-not-visited">0</td></tr>
+        </tbody>
+      </table>
+      <div class="modal-actions">
+        <button id="cancel-submit-btn" class="btn btn-outline" type="button">Resume Exam</button>
+        <button id="confirm-submit-btn" class="btn btn-danger" type="button">Yes, Submit Exam</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="paper-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide">
+      <div class="modal-top">
+        <h3>Full Question Paper View</h3>
+        <button id="close-paper-btn" class="btn btn-sm btn-outline" type="button">Close</button>
+      </div>
+      <div id="paper-modal-body" class="paper-modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="./lib/parser.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
