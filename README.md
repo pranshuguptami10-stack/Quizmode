@@ -12,17 +12,4 @@ A zero-dependency Node.js web app that turns MCQs copied or uploaded from ChatGP
 ## Live Demo (GitHub Pages)
 https://pranshuguptami10-stack.github.io/Quizmode/
 
-## Run Locally
-```bash
-npm run dev
-```
-or
-```bash
-npm start
-```
-Then open http://localhost:3000 in your browser.
 
-## Run Tests
-```bash
-npm test
-```
