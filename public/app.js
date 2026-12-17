@@ -12,6 +12,63 @@ Format each question strictly like this:
 Answer: B
 Explanation: Brief 1-2 line solution.`;
 
+  const LOCAL_STORAGE_KEY = 'quizmode_saved_quizzes_v1';
+
+  const FALLBACK_SAMPLE_DATA = {
+    title: 'Mock Test (Sample)',
+    durationMinutes: 15,
+    rawText: `### Physics
+1. A particle moves along the x-axis such that its position is given by x = 4t² - 8t + 5 (where x is in meters and t in seconds). At what time is the velocity of the particle zero?
+(A) 0.5 s
+(B) 1.0 s
+(C) 2.0 s
+(D) 4.0 s
+Answer: B
+Explanation: Velocity v = dx/dt = 8t - 8. Setting v = 0 gives t = 1.0 s.
+
+2. Two resistors of 6 Ω and 3 Ω are connected in parallel, and this combination is connected in series with a 2 Ω resistor across a 12 V ideal battery. What is the total current drawn from the battery?
+(A) 2 A
+(B) 3 A
+(C) 4 A
+(D) 6 A
+Answer: B
+Explanation: Parallel equivalent = (6 × 3) / (6 + 3) = 2 Ω. Total resistance = 2 + 2 = 4 Ω. Current I = 12 / 4 = 3 A.
+
+### Chemistry
+3. Which of the following molecules has a linear geometry according to VSEPR theory?
+(A) H2O
+(B) SO2
+(C) CO2
+(D) NH3
+Answer: C
+Explanation: CO2 has two double bonds and no lone pairs on the central carbon atom (sp hybridized), giving a linear geometry with 180° bond angle.
+
+4. For an ideal gas undergoing an isothermal reversible expansion, which thermodynamic quantity is always zero?
+(A) Work done (W)
+(B) Heat absorbed (q)
+(C) Change in internal energy (ΔU)
+(D) Change in entropy (ΔS)
+Answer: C
+Explanation: For an ideal gas, internal energy U depends only on temperature. In an isothermal process, ΔT = 0, so ΔU = 0.
+
+### Mathematics
+5. If α and β are the roots of the quadratic equation x² - 5x + 6 = 0, what is the value of α² + β²?
+(A) 11
+(B) 13
+(C) 19
+(D) 25
+Answer: B
+Explanation: α + β = 5 and αβ = 6. Therefore α² + β² = (α + β)² - 2αβ = 25 - 12 = 13.
+
+6. What is the value of the definite integral ∫₀^(π/2) sin(x) dx?
+(A) 0
+(B) 0.5
+(C) 1
+(D) 2
+Answer: C
+Explanation: Antiderivative of sin(x) is -cos(x). Evaluating from 0 to π/2 gives -cos(π/2) - (-cos(0)) = 0 + 1 = 1.`,
+  };
+
   const state = {
     parsedQuestions: [],
     warnings: [],
@@ -163,7 +220,7 @@ Explanation: Brief 1-2 line solution.`;
 
     let result;
     try {
-      const resp = await fetch('/api/parse', {
+      const resp = await fetch('./api/parse', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rawText: text }),
@@ -244,16 +301,38 @@ Explanation: Brief 1-2 line solution.`;
     reader.readAsText(file);
   }
 
+  function readLocalQuizzes() {
+    try {
+      const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_err) {
+      return [];
+    }
+  }
+
+  function writeLocalQuizzes(quizzes) {
+    try {
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(quizzes.slice(0, 30)));
+    } catch (_err) {
+      // ignore storage quota errors
+    }
+  }
+
   async function loadSavedQuizzes() {
     try {
-      const resp = await fetch('/api/quizzes');
-      if (!resp.ok) return;
-      const data = await resp.json();
-      state.savedQuizzes = data.quizzes || [];
-      renderSavedQuizzes();
+      const resp = await fetch('./api/quizzes');
+      if (resp.ok) {
+        const data = await resp.json();
+        state.savedQuizzes = data.quizzes || [];
+        renderSavedQuizzes();
+        return;
+      }
     } catch (_err) {
-      // ignore offline
+      // fall back to localStorage on static hosting
     }
+    state.savedQuizzes = readLocalQuizzes();
+    renderSavedQuizzes();
   }
 
   function renderSavedQuizzes() {
@@ -297,7 +376,7 @@ Explanation: Brief 1-2 line solution.`;
     };
 
     try {
-      const resp = await fetch('/api/quizzes', {
+      const resp = await fetch('./api/quizzes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -305,10 +384,21 @@ Explanation: Brief 1-2 line solution.`;
       if (resp.ok) {
         await loadSavedQuizzes();
         if (!lastResult) showToast('Quiz saved to local library.');
+        return;
       }
     } catch (_err) {
-      if (!lastResult) showToast('Could not save quiz.');
+      // fall back to localStorage on static hosting
     }
+
+    const existing = readLocalQuizzes();
+    const localEntry = {
+      ...payload,
+      id: `local-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    writeLocalQuizzes([localEntry, ...existing]);
+    await loadSavedQuizzes();
+    if (!lastResult) showToast('Quiz saved in browser storage.');
   }
 
   // ==================== EXAM ENGINE ====================
@@ -757,18 +847,21 @@ Explanation: Brief 1-2 line solution.`;
     });
 
     els.loadSampleBtn.addEventListener('click', async () => {
+      let data = FALLBACK_SAMPLE_DATA;
       try {
-        const resp = await fetch('/api/sample');
-        const data = await resp.json();
-        els.quizTitle.value = data.title || 'Mock Test (Sample)';
-        els.timerMinutes.value = data.durationMinutes || 15;
-        updateTimerPreview();
-        els.rawInput.value = data.rawText || '';
-        await runParse(els.rawInput.value);
-        showToast('Loaded sample mock test!');
+        const resp = await fetch('./api/sample');
+        if (resp.ok) {
+          data = await resp.json();
+        }
       } catch (_err) {
-        showToast('Could not load sample test.');
+        // use built-in fallback on static hosting
       }
+      els.quizTitle.value = data.title || 'Mock Test (Sample)';
+      els.timerMinutes.value = data.durationMinutes || 15;
+      updateTimerPreview();
+      els.rawInput.value = data.rawText || '';
+      await runParse(els.rawInput.value);
+      showToast('Loaded sample mock test!');
     });
 
     els.clearInputBtn.addEventListener('click', () => {
@@ -842,7 +935,16 @@ Explanation: Brief 1-2 line solution.`;
         renderPreview();
         showToast(`Loaded "${found.title}"`);
       } else if (action === 'delete-saved') {
-        await fetch(`/api/quizzes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        let deletedOnServer = false;
+        try {
+          const resp = await fetch(`./api/quizzes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+          deletedOnServer = resp.ok;
+        } catch (_err) {
+          deletedOnServer = false;
+        }
+        if (!deletedOnServer) {
+          writeLocalQuizzes(readLocalQuizzes().filter((q) => q.id !== id));
+        }
         await loadSavedQuizzes();
         showToast('Saved quiz removed.');
       }
