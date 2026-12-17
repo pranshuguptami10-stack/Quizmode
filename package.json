@@ -1,0 +1,20 @@
+{
+  "name": "quizmode-jee-mcq",
+  "version": "1.0.0",
+  "description": "JEE-style CBT MCQ quiz generator from ChatGPT questions with configurable timer",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test"
+  },
+  "keywords": [
+    "jee",
+    "mcq",
+    "quiz",
+    "cbt",
+    "chatgpt",
+    "nodejs"
+  ],
+  "license": "MIT"
+}
